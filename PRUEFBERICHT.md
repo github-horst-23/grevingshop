@@ -197,3 +197,14 @@ Gemeinsame Listen stehen jetzt vor den privaten, auch im Archiv. Gruppierungs- u
 - Familienrubrik aus Hauptmenü, Startbereich-Auswahl und Rendering entfernt. Alte Startbereich-Werte family aus lokalem Cache oder Supabase werden durch die vorhandene Normalisierung auf lists abgebildet. Keine SQL-Migration oder Änderung der Konten nötig.
 - Geschützte Profilabfrage für Kontoprüfung, Initialen und Artikel-Ersteller bleibt bestehen. Keine Kontaktübersicht mehr in der App.
 - 70 App-Tests bestanden, einschließlich alter lokaler und serverseitiger Startbereiche sowie unveränderter Personalisierung und Anmeldung. Vorhandene Datenbankregeln unverändert; keine produktiven Daten angefasst. README, Upload-Anleitung und beide PDFs aktualisiert; PDFs gerendert und geprüft. Vollständiges ZIP atomar ersetzt.
+
+
+## Version 41 - deckender Icon-Hintergrund - 29.11.2026
+
+- Weiße Kontur im Nutzer-Screenshot geprüft: In den Quelldateien kein weißer Außenrahmen, aber transparente abgerundete Ecken. PNGs mit exakt #1769e0 hinterlegt und als RGB ohne Alpha gespeichert. SVG-Hintergrund ohne vorgegebene Eckenausschnitte. Motiv unverändert. Dadurch kein heller Hintergrund durch transparente Ecken; Betriebssystem bestimmt finale Maske und eventuelle eigene Beleuchtung.
+- Icon-Adressen in Manifest, Kopfzeile und Service-Worker auf v41, App-Bundle konsistent auf 41 erhöht. Bewusste Updatezustimmung beibehalten. Bestehende Installationen können alte Symbole weiter zwischenspeichern. Kein bestätigter Test der neuen Installation im macOS-Dock oder Samsung-Launcher; kein garantierter sofortiger Austausch.
+- 70 App-Tests bestanden. PNG-Dimensionen und jede Pixelposition am Außenrand auf deckendes #1769e0 geprüft; SVG-Hintergrund rechteckig bis zum Rand. Dokumentation und PDFs aktualisiert, Renderings geprüft. Keine Datenbankänderung.
+
+### Vergleich mit weiteren Greving-Apps
+
+GrevingFit: SVG-Hintergrund mit rx=120, daher transparente Eckbereiche. GrevingEat: gleiches SVG-Prinzip; PNG-Dateien 180/192/512 mit transparenten Außenrandpixeln. Keine weißen Außenrandpixel in den geprüften GrevingEat-PNGs. Beide können durch Plattform-Hinterlegung/Maskierung ähnliche helle Säume zeigen; deren installierte Dock-Darstellung wurde nicht geprüft. Andere Projekte bei dieser Prüfung nicht verändert.

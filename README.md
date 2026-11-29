@@ -4,7 +4,7 @@ Gemeinsame und private Einkaufslisten sowie ein Warenkatalog für die freigegebe
 
 [App öffnen](https://github-horst-23.github.io/grevingshop/) · [Smartphone-Vorschau](https://github-horst-23.github.io/grevingshop/s24fe.html) · [PDF-Anleitung](GrevingShop-Anleitung.pdf) · [Technische Dokumentation](GrevingShop-Dokumentation.pdf)
 
-**Aktuelle Fassung:** Version 40, Stand 28.11.2026.
+**Aktuelle Fassung:** Version 41, Stand 29.11.2026.
 
 ## Schnellstart
 
@@ -93,7 +93,7 @@ Persönliche Darstellungsänderungen werden bei fehlender Verbindung lokal vorge
 - **iPhone / iPad:** In Safari **Teilen → Zum Home-Bildschirm** wählen. Das Installieren-Symbol der Website erklärt die Schritte und wird im installierten App-Fenster ausgeblendet.
 - **Bildschirm wach halten:** Wird im Einkaufsmodus automatisch angefordert. Browser, Betriebssystem und Energiesparmodus können die Funktion einschränken. Bei einem Hinweis **Erneut aktivieren** verwenden.
 - **Updates:** Neue App-Fassungen werden nur mit **Jetzt aktualisieren** übernommen. **Später** behält die bestätigte Fassung bei, auch nach Neustart. Vor dem Aktualisieren offene Eingaben abschließen und den Einkaufsmodus beenden.
-- **App-Icon:** Manifest-ID ist `/grevingshop/`. Versionierte Icon-Adressen ermöglichen die Erkennung neuer Symbole; der tatsächliche Austausch und eine mögliche zusätzliche Bestätigung werden vom Browser gesteuert.
+- **App-Icon:** Deckender blauer Hintergrund bis zum Dateirand; die äußere Rundung setzt das Betriebssystem. Manifest-ID ist `/grevingshop/`. Versionierte Icon-Adressen ermöglichen die Erkennung neuer Symbole; der tatsächliche Austausch und eine mögliche zusätzliche Bestätigung werden vom Browser gesteuert.
 
 Farbschemata: Energy, Lavender, Lagoon, Apricot, Verdelia, Noctara, Iriselle, Maréa und Rosavelle, jeweils hell und dunkel. Angemeldete Nutzer speichern ihre Darstellungseinstellungen kontogebunden in Supabase.
 
@@ -135,4 +135,4 @@ Der Publishable Key ist für Browser vorgesehen. Secret Keys, Service-Role-Schl�
 
 ## Prüfung
 
-Version 40: **70 App-Tests und 111 isolierte PostgreSQL-Zugriffsprüfungen bestanden** (zusätzlich 35 Ersteller-Prüfungen aus Version 38), einschließlich Sitzungsaufbewahrung, parallelem Start, Cache-Anzeige vor Abschluss der Datenabfragen, Offline-Lesemodus, Kontentrennung, Cloud-Schreibvorgängen, Katalogauswahl und bestätigungspflichtigen Updates. Anleitung und technische PDF-Dokumentation wurden auf Version 40 aktualisiert, gerendert und visuell geprüft. Die mobile Vorschau wurde mit künstlich um 3,5 Sekunden verzögerten Schreibantworten geprüft. Keine Messung auf einem physischen Smartphone oder Änderung der produktiven Datenbank. Einzelheiten und Grenzen stehen im [Prüfbericht](PRUEFBERICHT.md).
+Version 41: **70 App-Tests und 111 isolierte PostgreSQL-Zugriffsprüfungen bestanden** (zusätzlich 35 Ersteller-Prüfungen aus Version 38), einschließlich Sitzungsaufbewahrung, parallelem Start, Cache-Anzeige vor Abschluss der Datenabfragen, Offline-Lesemodus, Kontentrennung, Cloud-Schreibvorgängen, Katalogauswahl und bestätigungspflichtigen Updates. Anleitung und technische PDF-Dokumentation wurden auf Version 41 aktualisiert, gerendert und visuell geprüft. Die mobile Vorschau wurde mit künstlich um 3,5 Sekunden verzögerten Schreibantworten geprüft. Keine Messung auf einem physischen Smartphone oder Änderung der produktiven Datenbank. Einzelheiten und Grenzen stehen im [Prüfbericht](PRUEFBERICHT.md).
