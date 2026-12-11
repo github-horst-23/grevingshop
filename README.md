@@ -27,7 +27,7 @@ Die Rubrik **Familie** entfällt. Ein bisher dafür eingestellter Startbereich �
 | Aufräumen | **Besorgte entfernen (Anzahl)** löscht nach Bestätigung die abgehakten Produkte der aktuellen Liste gesammelt |
 | Warenkatalog | Produkte direkt anlegen, suchen und mehrere ausgewählte Produkte gemeinsam auf eine aktive Liste übernehmen |
 | Archiv | Listen wiederherstellen oder nach Bestätigung samt Produkten endgültig für alle löschen |
-| Settings | Startbereich, Farbschema, Schriftgröße, Darstellungsdichte, helles/dunkles Design und Kontoverwaltung |
+| Einstellungen | Startbereich, Farbschema, Schriftgröße, Darstellungsdichte, helles/dunkles Design und Kontoverwaltung |
 
 Beim Tippen eines Produktnamens erscheinen passende Katalogprodukte direkt im Formular. Die Vorschlagsliste lässt sich mit dem Finger scrollen; über **Ausblenden** kannst du sie schließen. Beim Antippen werden Name, Menge, Notiz und Kategorie in das Formular übernommen. Mit **Hinzufügen** wird das Produkt anschließend auf der Liste gespeichert. Es gibt kein natives Browser-Vorschlagsfenster mehr.
 
@@ -75,7 +75,7 @@ Die Trennung wird serverseitig durch zusätzliche restriktive RLS-Regeln für Li
 - Die gespeicherte Sitzung wird lokal 30 Tage seit der letzten Nutzung aufbewahrt; Nutzung und Token-Erneuerung verlängern diese Frist. Passwörter werden nicht gespeichert.
 - Beim Start erscheint zunächst **Anmeldung wird wiederhergestellt**. Kontoprüfung und Datenabruf laufen parallel. Der eigene gespeicherte Stand wird nach der Kontoprüfung bereits angezeigt, während die aktuellen Daten nachladen.
 - Nach Standby und Verbindungswechsel wird die Sitzung erneut aufgenommen. Bei Fehlern steht **Erneut versuchen** bereit.
-- **Abmelden** beendet nur die aktuelle App-Sitzung. Unter **Settings → Login & Cloud-Synchronisierung → Passwort ändern** lässt sich das gemeinsame Kontopasswort ändern.
+- **Abmelden** beendet nur die aktuelle App-Sitzung. Unter **Einstellungen → Konto → Passwort ändern** lässt sich das gemeinsame Kontopasswort ändern.
 
 Gelöschte Browserdaten, widerrufene Sitzungen oder kürzere Supabase-Limits können eine frühere Neuanmeldung erfordern. Die serverseitige Sitzungsdauer wurde nicht geprüft oder geändert. Für parallele Apps und Geräte muss **Single session per user** ausgeschaltet sein; Time-box und Inactivity timeout dürfen für die gewünschte Nutzung nicht kürzer als 30 Tage sein. Die kurze JWT-Laufzeit muss dafür nicht verlängert werden.
 
@@ -95,7 +95,7 @@ Persönliche Darstellungsänderungen werden bei fehlender Verbindung lokal vorge
 - **Updates:** Neue App-Fassungen werden nur mit **Jetzt aktualisieren** übernommen. **Später** behält die bestätigte Fassung bei, auch nach Neustart. Vor dem Aktualisieren offene Eingaben abschließen und den Einkaufsmodus beenden.
 - **App-Icon:** Deckender blauer Hintergrund bis zum Dateirand; die äußere Rundung setzt das Betriebssystem. Manifest-ID ist `/grevingshop/`. Versionierte Icon-Adressen ermöglichen die Erkennung neuer Symbole; der tatsächliche Austausch und eine mögliche zusätzliche Bestätigung werden vom Browser gesteuert.
 
-Farbschemata: Energy, Lavender, Lagoon, Apricot, Verdelia, Noctara, Iriselle, Maréa und Rosavelle, jeweils hell und dunkel. Angemeldete Nutzer speichern ihre Darstellungseinstellungen kontogebunden in Supabase.
+Farbschemata: Energy, Lavender, Lagoon, Apricot, Verdelia, Noctara, Iriselle, Maréa und Rosavelle, jeweils hell und dunkel. Das Farbschema wird kontogebunden abgeglichen; die übrigen Darstellungsoptionen bleiben auf diesem Gerät.
 
 ## Lokal öffnen
 
@@ -136,3 +136,17 @@ Der Publishable Key ist für Browser vorgesehen. Secret Keys, Service-Role-Schl�
 ## Prüfung
 
 Version 41: **70 App-Tests und 111 isolierte PostgreSQL-Zugriffsprüfungen bestanden** (zusätzlich 35 Ersteller-Prüfungen aus Version 38), einschließlich Sitzungsaufbewahrung, parallelem Start, Cache-Anzeige vor Abschluss der Datenabfragen, Offline-Lesemodus, Kontentrennung, Cloud-Schreibvorgängen, Katalogauswahl und bestätigungspflichtigen Updates. Anleitung und technische PDF-Dokumentation wurden auf Version 41 aktualisiert, gerendert und visuell geprüft. Die mobile Vorschau wurde mit künstlich um 3,5 Sekunden verzögerten Schreibantworten geprüft. Keine Messung auf einem physischen Smartphone oder Änderung der produktiven Datenbank. Einzelheiten und Grenzen stehen im [Prüfbericht](PRUEFBERICHT.md).
+
+## Gemeinsame GrevingApp-Bedienung (Stand 11. Dezember 2026)
+
+Das Kontokästchen und der App-Name öffnen immer die Startseite der jeweiligen App. Der gewählte Startbereich wird beim Öffnen der App verwendet. Anmeldung und Kontoverwaltung sind unter Einstellungen > Konto erreichbar. Das Menü sitzt am Desktop links in der Kopfzeile und auf dem Smartphone als runder 56-Pixel-Button unten rechts.
+
+Die Einstellungen sind in Darstellung, Konto, app-spezifische Funktionen sowie Daten und App und Hilfe gegliedert. Unter Darstellung stehen Startbereich, Farbschema, Design (Hell/Dunkel), Schriftgröße und Darstellungsdichte. Mit Einstellungen übernehmen speichern.
+
+Das Farbschema wird unter dem eigenen Konto für alle fünf aktualisierten GrevingApps synchronisiert. Design, Schriftgröße, Dichte und Startbereich bleiben gerätespezifisch und nach Konto getrennt. Ohne Anmeldung bleiben die Einstellungen lokal. Eine offline gewählte Farbe wird zur späteren Übertragung vorgemerkt. Ein noch nicht aktualisierter App-Stand kann die neue gemeinsame Farbe noch nicht verwenden.
+
+Unter Konto lässt sich das eigene Passwort ändern: aktuelles Passwort, neues Passwort mit mindestens acht Zeichen und Wiederholung eingeben; mit Passwort speichern bestätigen. Weitere Kontoregeln prüft Supabase. Falls ein Code erforderlich ist, kann dieser im Formular angefordert und eingegeben werden. Das neue Passwort gilt für dasselbe Konto in allen GrevingApps; andere Apps können eine erneute Anmeldung verlangen. Rollen und Freigaben ändern sich dadurch nicht.
+
+Unter der Kopfzeile steht der Verbindungszustand: Nicht angemeldet, Noch nicht synchronisiert, Synchronisiert, Wird gespeichert / synchronisiert, Offline oder Synchronisierung fehlgeschlagen. Die Datenmodelle bleiben verschieden: Der Status ist keine Zusage, dass jede App alle Daten offline bearbeiten kann. Beachte den jeweils angezeigten Offline-Hinweis.
+
+Neue App-Versionen erscheinen als Banner unter der Kopfzeile. Jetzt aktualisieren übernimmt die Version, Später verschiebt sie. Offene Eingaben vorher speichern oder das Verwerfen bestätigen. Während einer Speicherung warten. Bestätigungsdialoge vor endgültigem Löschen und vorhandene Rückgängig-Funktionen bleiben erhalten. Nicht jede endgültige serverseitige Löschung kann wiederhergestellt werden.

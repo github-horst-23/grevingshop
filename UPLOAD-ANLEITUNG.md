@@ -25,7 +25,7 @@ Für eine neue Installation `supabase-setup.sql` verwenden und dessen Platzhalte
 1. Das aktuelle `GrevingShop-main-root.zip` auf dem Computer entpacken.
 2. Das Repository `github-horst-23/grevingshop` im Branch **main** öffnen.
 3. Über **Add file → Upload files** die entpackten Dateien direkt ins Stammverzeichnis hochladen und mit **Commit changes** speichern. Das ZIP selbst wird von GitHub nicht entpackt.
-4. Unter **Settings → Pages** die Quelle **Deploy from a branch → main → / (root)** wählen.
+4. Unter **Einstellungen → Pages** die Quelle **Deploy from a branch → main → / (root)** wählen.
 5. Auf den erfolgreichen Abschluss des Pages-Deployments warten.
 6. https://github-horst-23.github.io/grevingshop/ öffnen und das angebotene App-Update mit **Jetzt aktualisieren** bestätigen.
 
