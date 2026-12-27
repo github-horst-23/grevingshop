@@ -4,7 +4,7 @@ Gemeinsame und private Einkaufslisten sowie ein Warenkatalog für die freigegebe
 
 [App öffnen](https://github-horst-23.github.io/grevingshop/) · [Smartphone-Vorschau](https://github-horst-23.github.io/grevingshop/s24fe.html) · [PDF-Anleitung](GrevingShop-Anleitung.pdf) · [Technische Dokumentation](GrevingShop-Dokumentation.pdf)
 
-**Aktuelle Fassung:** Version 44, Stand 27.12.2026.
+**Aktuelle Fassung:** Version 45, Stand 27.12.2026.
 
 ## Schnellstart
 
