@@ -4,7 +4,7 @@ Gemeinsame und private Einkaufslisten sowie ein Warenkatalog für die freigegebe
 
 [App öffnen](https://github-horst-23.github.io/grevingshop/) · [Smartphone-Vorschau](https://github-horst-23.github.io/grevingshop/s24fe.html) · [PDF-Anleitung](GrevingShop-Anleitung.pdf) · [Technische Dokumentation](GrevingShop-Dokumentation.pdf)
 
-**Aktuelle Fassung:** Version 41, Stand 29.11.2026.
+**Aktuelle Fassung:** Version 43, Stand 27.12.2026.
 
 ## Schnellstart
 
@@ -43,7 +43,7 @@ Das Menü mit den drei Linien schwebt auf Smartphones unten rechts. Die eigenen 
 
 ## Abhaken und besorgte Produkte entfernen
 
-Häkchen und Fortschritt reagieren sofort. Die App speichert die Änderung im Hintergrund in Supabase; **Speichert …** kennzeichnet noch ausstehende Bestätigungen. Verschiedene Artikel können parallel gespeichert werden. Mehrfaches Antippen desselben Artikels wird in der richtigen Reihenfolge verarbeitet. Bei einem Fehler wird nur dieser Artikel auf den letzten bestätigten Stand zurückgesetzt und eine Meldung angezeigt. Bitte die App bis zum Abschluss der Speicherung geöffnet lassen. Unbestätigte Häkchen werden nicht als gesichert in den Offline-Cache geschrieben.
+Häkchen und Fortschritt reagieren sofort. Die App speichert die Änderung im Hintergrund in Supabase; **Speichert …** kennzeichnet noch ausstehende Bestätigungen. Verschiedene Artikel können parallel gespeichert werden. Mehrfaches Antippen desselben Artikels wird in der richtigen Reihenfolge verarbeitet. Bei einem Fehler wird nur dieser Artikel auf den letzten bestätigten Stand zurückgesetzt und eine Meldung angezeigt. Fehlt nur die Verbindung, bleibt das Häkchen sichtbar und auf dem Gerät gespeichert, auch wenn die App geschlossen wird (siehe Offline-Modus).
 
 Nach **Beenden** findest du in der normalen Liste **Besorgte entfernen (Anzahl)**. Nach Bestätigung werden die abgehakten Artikel dieser Liste mit einem einzigen Löschaufruf entfernt. Offene Artikel bleiben erhalten. Zwischenzeitlich wieder geöffnete Artikel und erst nach Beginn der Aktion abgehakte Artikel werden nicht mitgelöscht. Bei gemeinsamen Listen wirkt das Löschen für alle; bei privaten Listen nur auf den eigenen Bestand. Es gibt keine Wiederherstellung. Solange Häkchen noch gespeichert werden, ist die Sammellöschung gesperrt.
 
@@ -83,7 +83,7 @@ Gelöschte Browserdaten, widerrufene Sitzungen oder kürzere Supabase-Limits kö
 
 **Online:** Listen, Produkte, Einstellungen und Katalog werden beim Start frisch aus Supabase geladen. Bestätigte Änderungen werden unmittelbar gespeichert und über Realtime auf anderen geöffneten Geräten nachgeladen. Beim Zurückkehren zur App und nach Wiederherstellung der Verbindung erfolgt ein erneuter Abgleich. Bei konkurrierenden Änderungen desselben Feldes gilt der zuletzt gespeicherte Stand.
 
-**Offline:** Ein auf diesem Gerät zuvor geprüftes Konto kann den gespeicherten Stand lesen, solange die gespeicherte Auth-Sitzung nutzbar ist. Ein Hinweis kennzeichnet den Offline-Modus. Listen- und Produktänderungen sind deaktiviert; es gibt keine Offline-Schreibwarteschlange. Ist eine Token-Erneuerung nötig, kann für die Wiederaufnahme der Anmeldung eine Verbindung erforderlich sein.
+**Offline:** Ein auf diesem Gerät zuvor geprüftes Konto kann den gespeicherten Stand lesen, auch wenn das Zugriffstoken inzwischen abgelaufen ist (höchstens 30 Tage nach der letzten Nutzung). Ein Hinweis kennzeichnet den Offline-Modus. **Abhaken funktioniert weiter:** Häkchen werden pro Konto auf dem Gerät gespeichert und bei geöffneter App automatisch übertragen, sobald wieder Internet da ist. Das gilt auch, wenn das Handy Empfang meldet, aber keine Daten durchkommen. „Häkchen warten auf Internet“ zeigt offene Übertragungen. Inzwischen entfernte Produkte werden übersprungen. Nach mehr als 24 Stunden wird ein gemerktes Häkchen nicht mehr übertragen, wenn die Liste seitdem geändert wurde; darauf weist eine Meldung hin. Alle anderen Listen- und Produktänderungen benötigen eine Verbindung.
 
 Persönliche Darstellungsänderungen werden bei fehlender Verbindung lokal vorgemerkt und nach Rückkehr online gespeichert. Nach dem Abmelden werden der eigene Listen-Cache und das lokal geprüfte Profil entfernt.
 
@@ -134,6 +134,8 @@ Für eine neue Installation das [vollständige Setup](supabase-setup.sql) verwen
 Der Publishable Key ist für Browser vorgesehen. Secret Keys, Service-Role-Schlüssel und Passwörter dürfen niemals ins Frontend oder ZIP. RLS begrenzt gemeinsame Daten auf die freigegebenen Konten; persönliche Einstellungen sind nur dem jeweiligen Konto zugänglich. Das Entfernen der Registrierung aus GrevingShop ändert keine serverseitigen Auth-Einstellungen.
 
 ## Prüfung
+
+Version 43: **77 App-Tests bestanden**, davon neu: Abhaken ohne Netz, Neustart mit gemerkten Häkchen, Netzfehler trotz gemeldetem Empfang, abgelaufene Sitzung, entfernte Produkte, veraltete Häkchen und Kontentrennung. Mobile Browserprüfung bei 384 × 832 CSS-Pixeln mit fiktiven Daten und nachgebildetem Server. Kein Test auf einem physischen Smartphone; keine SQL-Änderung.
 
 Version 41: **70 App-Tests und 111 isolierte PostgreSQL-Zugriffsprüfungen bestanden** (zusätzlich 35 Ersteller-Prüfungen aus Version 38), einschließlich Sitzungsaufbewahrung, parallelem Start, Cache-Anzeige vor Abschluss der Datenabfragen, Offline-Lesemodus, Kontentrennung, Cloud-Schreibvorgängen, Katalogauswahl und bestätigungspflichtigen Updates. Anleitung und technische PDF-Dokumentation wurden auf Version 41 aktualisiert, gerendert und visuell geprüft. Die mobile Vorschau wurde mit künstlich um 3,5 Sekunden verzögerten Schreibantworten geprüft. Keine Messung auf einem physischen Smartphone oder Änderung der produktiven Datenbank. Einzelheiten und Grenzen stehen im [Prüfbericht](PRUEFBERICHT.md).
 

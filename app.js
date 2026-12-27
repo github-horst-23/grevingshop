@@ -1,8 +1,11 @@
 'use strict';
-const APP_VERSION='42';
+const APP_VERSION='43';
 const FAMILY={};
 const ITEM_CREATORS={};
 const pendingChecks=new Map();let checkRevision=0,checkSessionEpoch=0;
+// Noch nicht bestätigte Häkchen, pro Konto auf dem Gerät gespeichert. pendingChecks enthält nur laufende Übertragungen.
+let offlineChecks=new Map(),waitingAnnounced=false,transferredChecks=0,profileUnchecked=false;
+const REQUEST_TIMEOUT_MS=15000,ACCOUNT_TIMEOUT_MS=5000,CHECK_REVIEW_MS=24*60*60*1000;
 const catalogSelection=new Set();let catalogTarget='';
 let updateRegistration=null,updateWorker=null,availableVersion='',updateApplying=false,updateReloaded=false;
 const COLOR_SCHEMES=[["energy", "Energy"], ["lavender", "Lavender"], ["lagoon", "Lagoon"], ["apricot", "Apricot"], ["verdelia", "Verdelia"], ["noctara", "Noctara"], ["iriselle", "Iriselle"], ["marea", "Maréa"], ["rosavelle", "Rosavelle"]];
@@ -19,7 +22,8 @@ function suggestProductCategory(name){const n=String(name||'').toLowerCase().nor
  ];if(n==='ei'||n==='eis')return 'Kühlregal';if(n==='ol')return 'Vorrat';for(const [category,pattern] of rules)if(pattern.test(n))return category;return 'Sonstiges'}
 function productCategory(item){if(item.category_mode==='manual')return CATEGORIES.includes(item.category)?item.category:'Sonstiges';const suggested=suggestProductCategory(item.name);return suggested==='Sonstiges'&&CATEGORIES.includes(item.category)?item.category:suggested}
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const client=window.supabase?.createClient('https://ydmkutpcrurzsypszrob.supabase.co','sb_publishable_bboirRaMhlGPM0eQ6TgYtg_mjHPdBqz',{auth:{storageKey:'grevingshop-auth-v1',storage:window.GrevingSession.createStorage(localStorage),persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const sessionStorageArea=window.GrevingSession.createStorage(localStorage);
+const client=window.supabase?.createClient('https://ydmkutpcrurzsypszrob.supabase.co','sb_publishable_bboirRaMhlGPM0eQ6TgYtg_mjHPdBqz',{auth:{storageKey:'grevingshop-auth-v1',storage:sessionStorageArea,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:requestWithTimeout}});
 let authGeneration=0,sessionRestoring=Boolean(client),restoringUserId=null;
 let realtimeChannel=null,realtimeReady=false,realtimeTimer=null,refreshPending=false;
 let privateListsReady=false;
@@ -40,7 +44,8 @@ function savePreferences(){window.GrevingUX?.saveDevice('shop',user&&!demo?user.
 function theme(){preferences=window.GrevingUX?.display('shop',user&&!demo?user.id:null,preferences)||preferences;document.documentElement.dataset.theme=preferences.theme||'light';document.documentElement.dataset.scheme=preferences.scheme||'energy';document.documentElement.dataset.font=preferences.font||'standard';document.documentElement.dataset.density=preferences.density||'comfortable'}theme();
 const profile=()=>Object.keys(FAMILY).find(n=>FAMILY[n]===user?.email?.toLowerCase());
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),4500)}
-function status(){if(pendingChecks.size)return `Häkchen werden gespeichert (${pendingChecks.size}) …`;return !user&&!demo?'Nicht angemeldet':demo?'Vorschau · nur auf diesem Gerät':!navigator.onLine?'Offline · gespeicherter Stand':cloudError?'Synchronisierung fehlgeschlagen':loading?'Wird geladen …':lastSync?`${realtimeReady?'Live verbunden':'Live-Verbindung wird hergestellt'} · Stand ${lastSync.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}`:'Mit Supabase verbunden'}
+function waitingChecksText(){return offlineChecks.size===1?'1 Häkchen wartet auf Internet':`${offlineChecks.size} Häkchen warten auf Internet`}
+function status(){if(pendingChecks.size)return `Häkchen werden gespeichert (${pendingChecks.size}) …`;if(offlineChecks.size)return waitingChecksText();return !user&&!demo?'Nicht angemeldet':demo?'Vorschau · nur auf diesem Gerät':!navigator.onLine?'Offline · gespeicherter Stand':cloudError?'Synchronisierung fehlgeschlagen':loading?'Wird geladen …':lastSync?`${realtimeReady?'Live verbunden':'Live-Verbindung wird hergestellt'} · Stand ${lastSync.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}`:'Mit Supabase verbunden'}
 function render(){
  const completedOpen=document.querySelector('details.completed-items')?.open;
  const focused=document.activeElement?.id,caret=['search','catalogSearch'].includes(focused)?document.activeElement.selectionStart:null;
@@ -53,14 +58,14 @@ function render(){
  else if(!user&&!demo)html=welcome();
  else if(selected&&lists.some(l=>l.id===selected))html=shopping?shoppingDetail():detail();
  else html=overview();
- if($('#app').dataset)$('#app').dataset.uxSettings=String(view==='settings');$('#app').innerHTML=`<div class="page">${user&&!navigator.onLine?'<div class="notice" role="status"><strong>Offline-Modus</strong><p>Gespeicherter Stand. Listen und Produkte können erst mit Internetverbindung geändert werden.</p></div>':''}${html}</div>`;bindSettingsForms();
+ if($('#app').dataset)$('#app').dataset.uxSettings=String(view==='settings');$('#app').innerHTML=`<div class="page">${user&&!navigator.onLine?'<div class="notice" role="status"><strong>Offline-Modus</strong><p>Du kannst weiter abhaken. Die Häkchen werden auf diesem Gerät gespeichert und bei geöffneter App übertragen, sobald du wieder Internet hast. Andere Änderungen brauchen eine Verbindung.</p></div>':''}${html}</div>`;bindSettingsForms();
  if(completedOpen&&document.querySelector('details.completed-items'))document.querySelector('details.completed-items').open=true;
- if(user&&!navigator.onLine)document.querySelectorAll('[data-action="new-list"],[data-action="new-item"],[data-action="new-catalog-product"],[data-action="archive"],[data-action="reset"],[data-action="edit-list"],[data-action="catalog-bulk-add"],[data-check],[data-edit-item],[data-catalog-remove],[data-delete-list]').forEach(button=>{button.disabled=true;button.title='Internetverbindung zum Ändern erforderlich'});
+ if(user&&!navigator.onLine)document.querySelectorAll('[data-action="new-list"],[data-action="new-item"],[data-action="new-catalog-product"],[data-action="archive"],[data-action="reset"],[data-action="edit-list"],[data-action="catalog-bulk-add"],[data-action="delete-checked"],[data-edit-item],[data-catalog-remove],[data-delete-list]').forEach(button=>{button.disabled=true;button.title='Internetverbindung zum Ändern erforderlich'});
  if(['search','catalogSearch'].includes(focused)&&$('#'+focused)){$('#'+focused).focus();$('#'+focused).setSelectionRange(caret,caret)}else if(focused==='filter')$('#filter')?.focus();
 }
 function welcome(){return `<div class="eyebrow">EINKAUFSLISTEN</div><div class="heading"><div><h1>Alles auf einer Liste.</h1></div></div><div class="card-stack"><section class="card login-card"><h2>Gemeinsam einkaufen.</h2><p class="muted">Melde dich mit deinem Greving.Fit-Konto an.</p><button class="button" data-action="login">Anmelden</button></section><div class="cards"><section class="card"><h3>Gemeinsam aktuell</h3><p class="muted small">Neue Produkte und Häkchen werden automatisch auf allen Geräten aktualisiert.</p></section><section class="card"><h3>Für deinen Einkauf gemacht</h3><p class="muted small">Große Häkchen, Mengen und Notizen. Der Einkaufsmodus hält den Bildschirm wach.</p></section></div></div><p class="install">Als App installieren: Im Smartphone-Browser „Zum Home-Bildschirm“ oder „App installieren“ wählen.</p>`}
 function preferenceOptions(options,value){return options.map(([key,label])=>`<option value="${esc(key)}" ${key===value?'selected':''}>${esc(label)}</option>`).join('')}
-function settings(){return `<div class="eyebrow">APP EINRICHTEN</div><div class="heading"><h1>Einstellungen</h1></div><div class="settings-grid fit-settings"><section class="card personalization-card"><div class="card-head"><div><h2>Personalisierung</h2><p class="tiny muted">Passe GrevingShop an dein Profil und deine Nutzung an.</p></div></div><form id="personalizationForm"><div class="form-grid personalization-grid"><div class="field"><label for="startPage">Startbereich</label><select id="startPage" name="startPage">${preferenceOptions(START_PAGES,preferences.startPage)}</select></div><div class="field"><label for="scheme">Farbschema</label><select id="scheme" name="scheme">${preferenceOptions(COLOR_SCHEMES,preferences.scheme)}</select><span class="tiny muted">Ändert Hauptfarbe, Akzent, Hintergründe und Flächen.</span></div><div class="field"><label for="fontSize">Schriftgröße</label><select id="fontSize" name="fontSize">${preferenceOptions([['standard','Standard'],['large','Größer']],preferences.font)}</select></div><div class="field"><label for="density">Darstellungsdichte</label><select id="density" name="density">${preferenceOptions([['comfortable','Komfortabel'],['compact','Kompakt']],preferences.density)}</select></div></div><div class="split settings-actions personalization-actions"><button class="button" type="submit">Einstellungen übernehmen</button><button class="button secondary" type="button" data-action="settings-theme">${preferences.theme==='dark'?'☀️ Helles Design':'🌙 Dunkles Design'}</button></div><p class="tiny muted" id="preferenceStatus" role="status">${esc(preferenceStatus())}</p></form></section><section class="card account-card"><div class="card-head"><h2>Login & Cloud-Synchronisierung</h2><span class="pill">${user?'Verbunden':'Nicht verbunden'}</span></div>${user?`<div class="settings-account"><div><span class="tiny muted">Profil</span><strong>${esc(profile()||'GrevingShop')}</strong></div><div><span class="tiny muted">E-Mail</span><strong>${esc(user.email||'')}</strong></div></div><p class="tiny muted">${cloudError?esc(cloudError):!navigator.onLine?'Offline · gespeicherter Stand':loading?'Cloud-Konto verbunden; Synchronisierung wird vorbereitet.':'Cloud-Synchronisierung aktiv. Änderungen werden automatisch gesichert.'}</p><div class="split settings-actions"><button class="button" type="button" data-action="settings-sync">Jetzt synchronisieren</button><button class="button secondary" type="button" data-action="logout">Abmelden</button></div><details class="settings-password"><summary>Passwort ändern</summary><form id="accountPasswordForm"><p class="tiny muted">Das neue Passwort gilt für dein Konto in allen GrevingApps.</p><div class="field"><label for="settingsCurrentPassword">Aktuelles Passwort</label><input id="settingsCurrentPassword" name="current" type="password" autocomplete="current-password" required></div><div class="field"><label for="newPassword">Neues Passwort</label><input id="newPassword" name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="field"><label for="confirmPassword">Neues Passwort wiederholen</label><input id="confirmPassword" name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></div><button class="button secondary" type="submit">Passwort aktualisieren</button><p id="passwordStatus" class="tiny muted" role="status"></p></form></details>`:`<p class="muted tiny">Melde dich mit deinem bestehenden Greving.Fit-Konto an.</p><button class="button" type="button" data-action="settings-account">Anmelden</button>`}</section><section class="card"><h2>Beim Einkauf</h2><p class="muted small">Im Einkaufsmodus wird automatisch das Wachhalten des Bildschirms angefordert. Du siehst ausschließlich die aktive Liste, große Häkchen, den Fortschritt und „Einkauf beenden“.</p><p class="pill">☀ Wachhalten wird automatisch angefordert</p><p class="muted small">Benötigt einen unterstützten Browser. Das Smartphone kann die Funktion bei niedrigem Akku beenden.</p></section><section class="card"><h2>Auf dem Smartphone</h2><p class="muted small">Im Browser-Menü „App installieren“ oder unter „Teilen“ → „Zum Home-Bildschirm“ wählen.</p><p class="muted small">Ohne Internet siehst du den zuletzt geladenen Stand. Zum Speichern von Änderungen brauchst du eine Verbindung.</p>${installEvent?'<button class="button" data-action="install">App installieren</button>':''}</section><p class="muted small wide">${user&&!demo?'Deine Darstellung wird deinem Supabase-Konto zugeordnet und auf deinen Geräten übernommen.':'Ohne Anmeldung wird die Darstellung nur auf diesem Gerät gespeichert.'} Einkaufslisten und Warenkatalog werden gemeinsam genutzt.</p><p class="small muted app-version">App-Version ${APP_VERSION}</p></div>`}
+function settings(){return `<div class="eyebrow">APP EINRICHTEN</div><div class="heading"><h1>Einstellungen</h1></div><div class="settings-grid fit-settings"><section class="card personalization-card"><div class="card-head"><div><h2>Personalisierung</h2><p class="tiny muted">Passe GrevingShop an dein Profil und deine Nutzung an.</p></div></div><form id="personalizationForm"><div class="form-grid personalization-grid"><div class="field"><label for="startPage">Startbereich</label><select id="startPage" name="startPage">${preferenceOptions(START_PAGES,preferences.startPage)}</select></div><div class="field"><label for="scheme">Farbschema</label><select id="scheme" name="scheme">${preferenceOptions(COLOR_SCHEMES,preferences.scheme)}</select><span class="tiny muted">Ändert Hauptfarbe, Akzent, Hintergründe und Flächen.</span></div><div class="field"><label for="fontSize">Schriftgröße</label><select id="fontSize" name="fontSize">${preferenceOptions([['standard','Standard'],['large','Größer']],preferences.font)}</select></div><div class="field"><label for="density">Darstellungsdichte</label><select id="density" name="density">${preferenceOptions([['comfortable','Komfortabel'],['compact','Kompakt']],preferences.density)}</select></div></div><div class="split settings-actions personalization-actions"><button class="button" type="submit">Einstellungen übernehmen</button><button class="button secondary" type="button" data-action="settings-theme">${preferences.theme==='dark'?'☀️ Helles Design':'🌙 Dunkles Design'}</button></div><p class="tiny muted" id="preferenceStatus" role="status">${esc(preferenceStatus())}</p></form></section><section class="card account-card"><div class="card-head"><h2>Login & Cloud-Synchronisierung</h2><span class="pill">${user?'Verbunden':'Nicht verbunden'}</span></div>${user?`<div class="settings-account"><div><span class="tiny muted">Profil</span><strong>${esc(profile()||'GrevingShop')}</strong></div><div><span class="tiny muted">E-Mail</span><strong>${esc(user.email||'')}</strong></div></div><p class="tiny muted">${cloudError?esc(cloudError):!navigator.onLine?'Offline · gespeicherter Stand':loading?'Cloud-Konto verbunden; Synchronisierung wird vorbereitet.':'Cloud-Synchronisierung aktiv. Änderungen werden automatisch gesichert.'}</p><div class="split settings-actions"><button class="button" type="button" data-action="settings-sync">Jetzt synchronisieren</button><button class="button secondary" type="button" data-action="logout">Abmelden</button></div><details class="settings-password"><summary>Passwort ändern</summary><form id="accountPasswordForm"><p class="tiny muted">Das neue Passwort gilt für dein Konto in allen GrevingApps.</p><div class="field"><label for="settingsCurrentPassword">Aktuelles Passwort</label><input id="settingsCurrentPassword" name="current" type="password" autocomplete="current-password" required></div><div class="field"><label for="newPassword">Neues Passwort</label><input id="newPassword" name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="field"><label for="confirmPassword">Neues Passwort wiederholen</label><input id="confirmPassword" name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></div><button class="button secondary" type="submit">Passwort aktualisieren</button><p id="passwordStatus" class="tiny muted" role="status"></p></form></details>`:`<p class="muted tiny">Melde dich mit deinem bestehenden Greving.Fit-Konto an.</p><button class="button" type="button" data-action="settings-account">Anmelden</button>`}</section><section class="card"><h2>Beim Einkauf</h2><p class="muted small">Im Einkaufsmodus wird automatisch das Wachhalten des Bildschirms angefordert. Du siehst ausschließlich die aktive Liste, große Häkchen, den Fortschritt und „Einkauf beenden“.</p><p class="pill">☀ Wachhalten wird automatisch angefordert</p><p class="muted small">Benötigt einen unterstützten Browser. Das Smartphone kann die Funktion bei niedrigem Akku beenden.</p></section><section class="card"><h2>Auf dem Smartphone</h2><p class="muted small">Im Browser-Menü „App installieren“ oder unter „Teilen“ → „Zum Home-Bildschirm“ wählen.</p><p class="muted small">Ohne Internet siehst du den zuletzt geladenen Stand und kannst weiter abhaken. Für andere Änderungen brauchst du eine Verbindung.</p>${installEvent?'<button class="button" data-action="install">App installieren</button>':''}</section><p class="muted small wide">${user&&!demo?'Deine Darstellung wird deinem Supabase-Konto zugeordnet und auf deinen Geräten übernommen.':'Ohne Anmeldung wird die Darstellung nur auf diesem Gerät gespeichert.'} Einkaufslisten und Warenkatalog werden gemeinsam genutzt.</p><p class="small muted app-version">App-Version ${APP_VERSION}</p></div>`}
 function bindSettingsForms(){
  if(view!=='settings')return;
  const personalization=$('#personalizationForm');
@@ -89,7 +94,7 @@ function overview(){
 }
 function itemCreatorName(item){return ITEM_CREATORS[item.created_by]||(item.created_by===user?.id?profile():'')||(item.creator_name_user_id===item.created_by?item.creator_name:'')||''}
 function itemCreatorLine(item){const name=itemCreatorName(item);return `<p class="item-creator">${name?'Hinzugefügt von '+esc(name):'Ersteller nicht verfügbar'}</p>`}
-function checkSaveStatus(){return pendingChecks.size?'<span class="check-save-state" role="status">Speichert …</span>':''}
+function checkSaveStatus(){return pendingChecks.size?'<span class="check-save-state" role="status">Speichert …</span>':offlineChecks.size?`<span class="check-save-state" role="status">${waitingChecksText()}</span>`:''}
 function itemRow(i){return `<div class="item ${i.checked?'checked':''} ${String(i.quantity||'').length>14?'long-quantity':''}"><button role="checkbox" aria-checked="${i.checked}" aria-label="${esc(i.name)} ${i.checked?'wieder öffnen':'abhaken'}" class="check" data-check="${i.id}" ${busy?'disabled':''}>${i.checked?'✓':''}</button><div class="item-info"><strong>${esc(i.name)}</strong>${i.note?`<p>${esc(i.note)}</p>`:''}${itemCreatorLine(i)}</div><span class="quantity">${esc(i.quantity)}</span>${shopping?'':`<button class="edit edit-item-button" data-edit-item="${i.id}" aria-label="${esc(i.name)} bearbeiten" title="Produkt bearbeiten"><svg class="more-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>`}</div>`}
 function shoppingDetail(){
  const list=lists.find(l=>l.id===selected),all=items.filter(i=>i.list_id===selected),open=all.filter(i=>!i.checked),done=all.filter(i=>i.checked);
@@ -98,57 +103,120 @@ function shoppingDetail(){
 function detail(){
  const list=lists.find(l=>l.id===selected),all=items.filter(i=>i.list_id===selected),done=all.filter(i=>i.checked).length;
  const visible=all,open=all.filter(i=>!i.checked),checked=all.filter(i=>i.checked);
- return `<button class="back" data-action="back">← Listen</button><div class="heading list-heading"><h1>${esc(list.name)}</h1><button class="icon-button" data-action="edit-list" aria-label="Liste bearbeiten" title="Liste bearbeiten"><svg class="more-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>${scopeBadge(list)}${list.note?`<p class="muted small list-note">${esc(list.note)}</p>`:''}${listUpdated(list)}<div class="list-primary-actions"><button class="button add-product-main" data-action="new-item">＋ Produkt hinzufügen</button><button class="button secondary" data-action="shopping">Einkauf starten</button></div><div class="list-summary"><span>${done}/${all.length} besorgt</span>${checkSaveStatus()}</div><div class="progress"><span style="width:${all.length?done/all.length*100:0}%"></span></div>${cloudError?`<p class="error" role="alert">${esc(cloudError)}</p>`:''}<section class="card products-card">${groupedItems(open)}${!visible.length?`<div class="empty"><h2>Was fehlt noch?</h2><p class="muted">Füge das erste Produkt hinzu.</p></div>`:''}${checked.length?`<details class="completed-items"><summary>✓ Besorgt · ${checked.length}</summary>${checked.map(itemRow).join('')}</details>`:''}</section><div class="actions list-actions">${done?`<button class="button danger" data-action="delete-checked" ${busy||pendingChecks.size?'disabled':''}>Besorgte entfernen (${done})</button>`:''}<button class="button secondary" data-action="reset">Häkchen zurücksetzen</button><button class="button secondary" data-action="archive">${list.archived?'Wiederherstellen':'Archivieren'}</button></div><p class="status-line">${esc(status())}</p>`;
+ return `<button class="back" data-action="back">← Listen</button><div class="heading list-heading"><h1>${esc(list.name)}</h1><button class="icon-button" data-action="edit-list" aria-label="Liste bearbeiten" title="Liste bearbeiten"><svg class="more-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>${scopeBadge(list)}${list.note?`<p class="muted small list-note">${esc(list.note)}</p>`:''}${listUpdated(list)}<div class="list-primary-actions"><button class="button add-product-main" data-action="new-item">＋ Produkt hinzufügen</button><button class="button secondary" data-action="shopping">Einkauf starten</button></div><div class="list-summary"><span>${done}/${all.length} besorgt</span>${checkSaveStatus()}</div><div class="progress"><span style="width:${all.length?done/all.length*100:0}%"></span></div>${cloudError?`<p class="error" role="alert">${esc(cloudError)}</p>`:''}<section class="card products-card">${groupedItems(open)}${!visible.length?`<div class="empty"><h2>Was fehlt noch?</h2><p class="muted">Füge das erste Produkt hinzu.</p></div>`:''}${checked.length?`<details class="completed-items"><summary>✓ Besorgt · ${checked.length}</summary>${checked.map(itemRow).join('')}</details>`:''}</section><div class="actions list-actions">${done?`<button class="button danger" data-action="delete-checked" ${busy||offlineChecks.size?'disabled':''}>Besorgte entfernen (${done})</button>`:''}<button class="button secondary" data-action="reset">Häkchen zurücksetzen</button><button class="button secondary" data-action="archive">${list.archived?'Wiederherstellen':'Archivieren'}</button></div><p class="status-line">${esc(status())}</p>`;
 }
 function dialog(title,body){$('#modal').innerHTML=`<div class="dialog-head"><h2>${title}</h2><button class="close" data-action="close" aria-label="Dialog schließen">×</button></div>${body}`;if(!$('#modal').open)$('#modal').showModal()}
-function errorMessage(e){if(e?.code==='PGRST204'||e?.code==='42703')return 'Bitte zuerst die Supabase-Erweiterung supabase-private-lists.sql einspielen.';if(e?.code==='PGRST205'||e?.code==='42P01')return 'Die Einkaufslisten-Tabellen sind noch nicht eingerichtet.';if(!navigator.onLine)return 'Du bist offline. Du kannst den gespeicherten Stand lesen. Änderungen sind wieder mit Internet möglich.';return e?.message||'Die Verbindung zu Supabase ist fehlgeschlagen.'}
+// Bei schwachem Empfang können Anfragen endlos hängen und auch die Sitzungserneuerung blockieren.
+function requestWithTimeout(input,init={}){if(init.signal)return fetch(input,init);const controller=new AbortController();setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);return fetch(input,{...init,signal:controller.signal})}
+function connectionError(message='Keine Verbindung zum Server.'){const error=Error(message);error.connection=true;return error}
+// Safari, Chrome und Firefox melden Netzfehler unterschiedlich; Status 0 kommt von supabase-js.
+function connectionFailure(error,status){return Boolean(error?.connection)||!navigator.onLine||status===0||status===401||status>=500||/failed to fetch|networkerror|load failed|network connection|abort/i.test(String(error?.message||''))}
+function withTimeout(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(connectionError()),ms)})]).finally(()=>clearTimeout(timer))}
+// Ohne gültige Sitzung antwortet der Server mit leeren Listen. Das darf kein gemerktes Häkchen verwerfen.
+async function requireSession(){const {data,error}=await withTimeout(client.auth.getSession(),ACCOUNT_TIMEOUT_MS);if(error||!data?.session)throw connectionError('Die Anmeldung konnte noch nicht erneuert werden.')}
+function errorMessage(e){if(e?.code==='PGRST204'||e?.code==='42703')return 'Bitte zuerst die Supabase-Erweiterung supabase-private-lists.sql einspielen.';if(e?.code==='PGRST205'||e?.code==='42P01')return 'Die Einkaufslisten-Tabellen sind noch nicht eingerichtet.';if(!navigator.onLine)return 'Du bist offline. Abhaken geht weiter; andere Änderungen sind wieder mit Internet möglich.';if(connectionFailure(e))return 'Keine Verbindung zum Server. Du siehst den gespeicherten Stand und kannst weiter abhaken.';return e?.message||'Die Verbindung zu Supabase ist fehlgeschlagen.'}
 function fetchShopData(uid){return Promise.all([client.from('shopping_lists').select('*').order('created_at',{ascending:false}),client.from('shopping_items').select('*').order('created_at'),client.from('shopping_preferences').select('preferences').eq('user_id',uid),client.from('shopping_catalog').select('*').order('name')])}
-async function refresh(silent=false,preloaded=null,dataRevision=checkRevision){if(demo||!user)return;if(!navigator.onLine){loading=false;render();return;}if(refreshing||busy||pendingChecks.size){refreshPending=true;return}refreshing=true;const uid=user.id,preferenceVersion=preferencesRevision,readRevision=dataRevision;try{const [a,b,pref,goods]=(preloaded?await preloaded:null)||await fetchShopData(uid);if(a.error)throw a.error;if(b.error)throw b.error;if(user?.id!==uid)return;if(readRevision!==checkRevision||pendingChecks.size){refreshPending=true;return}const catalogChanged=!goods.error&&JSON.stringify(catalog)!==JSON.stringify(goods.data);catalogError=goods.error?'Der Warenkatalog konnte nicht geladen werden. Prüfe die Supabase-Erweiterung.':'';if(!goods.error)catalog=goods.data;let preferencesChanged=false;if(pref.error){preferencesStatus='Einstellungen konnten nicht geladen werden';updatePreferenceStatus()}else if(!preferencesPending&&!preferencesDirty&&preferenceVersion===preferencesRevision){const remote=normalizePreferences(pref.data?.[0]?.preferences);preferencesChanged=JSON.stringify(remote)!==JSON.stringify(preferences);preferences=remote;preferencesStatus='Aus Supabase geladen';writeLocal(preferenceKey(),JSON.stringify(preferences));theme()}const nextLists=(a.data||[]).filter(l=>canViewList(l)),visibleIds=new Set(nextLists.map(l=>l.id)),nextItems=(b.data||[]).filter(i=>visibleIds.has(i.list_id)).map(i=>({...i,creator_name:ITEM_CREATORS[i.created_by]||(i.created_by===user.id?profile():'')||'',creator_name_user_id:i.created_by}));const changed=catalogChanged||preferencesChanged||JSON.stringify(lists)!==JSON.stringify(nextLists)||JSON.stringify(items)!==JSON.stringify(nextItems)||Boolean(cloudError);lists=nextLists;items=nextItems;cloudError='';loading=false;lastSync=new Date();try{writeLocal(`grevingshop-cache:${uid}`,JSON.stringify({lists,items,catalog,at:lastSync.toISOString()}))}catch{}if(!silent||(changed&&!$('#modal').open))render()}catch(e){cloudError=errorMessage(e);if(!silent)render()}finally{refreshing=false;loading=false;if(refreshPending){refreshPending=false;scheduleRefresh()}if(cloudError){try{const cached=JSON.parse(localStorage.getItem(`grevingshop-cache:${uid}`)||'null');if(cached&&!lists.length&&user?.id===uid){({lists,items,catalog}=cachedListData(cached,user));lastSync=new Date(cached.at);render()}}catch{}}}}
+async function refresh(silent=false,preloaded=null,dataRevision=checkRevision){if(demo||!user)return;if(!navigator.onLine){if(loading||!silent){loading=false;render()}return;}if(refreshing||busy||pendingChecks.size){refreshPending=true;return}refreshing=true;const uid=user.id,preferenceVersion=preferencesRevision,readRevision=dataRevision;try{if(offlineChecks.size){await requireSession();preloaded=null}const [a,b,pref,goods]=(preloaded?await preloaded:null)||await fetchShopData(uid);if(a.error)throw a.error;if(b.error)throw b.error;if(user?.id!==uid)return;if(readRevision!==checkRevision||pendingChecks.size){refreshPending=true;return}const catalogChanged=!goods.error&&JSON.stringify(catalog)!==JSON.stringify(goods.data);catalogError=goods.error?'Der Warenkatalog konnte nicht geladen werden. Prüfe die Supabase-Erweiterung.':'';if(!goods.error)catalog=goods.data;let preferencesChanged=false;if(pref.error){preferencesStatus='Einstellungen konnten nicht geladen werden';updatePreferenceStatus()}else if(!preferencesPending&&!preferencesDirty&&preferenceVersion===preferencesRevision){const remote=normalizePreferences(pref.data?.[0]?.preferences);preferencesChanged=JSON.stringify(remote)!==JSON.stringify(preferences);preferences=remote;preferencesStatus='Aus Supabase geladen';writeLocal(preferenceKey(),JSON.stringify(preferences));theme()}const nextLists=(a.data||[]).filter(l=>canViewList(l)),visibleIds=new Set(nextLists.map(l=>l.id)),nextItems=(b.data||[]).filter(i=>visibleIds.has(i.list_id)).map(i=>({...i,creator_name:ITEM_CREATORS[i.created_by]||(i.created_by===user.id?profile():'')||'',creator_name_user_id:i.created_by}));const discarded=reconcileChecks(nextItems,nextLists);const changed=catalogChanged||preferencesChanged||JSON.stringify(lists)!==JSON.stringify(nextLists)||JSON.stringify(items)!==JSON.stringify(nextItems)||Boolean(cloudError);lists=nextLists;items=nextItems;cloudError='';loading=false;lastSync=new Date();cacheConfirmedChecks(uid);if(discarded)toast(discarded===1?'Ein älteres Häkchen wurde nicht übertragen, weil die Liste seitdem geändert wurde.':`${discarded} ältere Häkchen wurden nicht übertragen, weil die Liste seitdem geändert wurde.`);if(!silent||(changed&&!$('#modal').open))render()}catch(e){cloudError=errorMessage(e);if(!silent)render()}finally{refreshing=false;loading=false;if(refreshPending){refreshPending=false;scheduleRefresh()}if(cloudError){try{const cached=JSON.parse(localStorage.getItem(`grevingshop-cache:${uid}`)||'null');if(cached&&!lists.length&&user?.id===uid){({lists,items,catalog}=cachedListData(cached,user));overlayChecks();lastSync=new Date(cached.at);render()}}catch{}}else if(user?.id===uid){flushOfflineChecks();if(profileUnchecked){profileUnchecked=false;setUser(user).catch(e=>toast(errorMessage(e)))}}}}
 function cacheConfirmedChecks(ownerId){
  if(user?.id!==ownerId)return;
- const confirmed=items.map(item=>{const write=pendingChecks.get(item.id);return write?{...item,checked:write.confirmed}:item});
+ const confirmed=items.map(item=>{const write=pendingChecks.get(item.id)||offlineChecks.get(item.id);return write?{...item,checked:write.confirmed}:item});
  writeLocal('grevingshop-cache:'+ownerId,JSON.stringify({lists,items:confirmed,catalog,at:(lastSync||new Date()).toISOString()}));
+}
+function offlineChecksKey(ownerId){return 'grevingshop-offline-checks:'+ownerId}
+function loadOfflineChecks(ownerId){
+ try{const saved=JSON.parse(localStorage.getItem(offlineChecksKey(ownerId))||'[]');return new Map(saved.filter(e=>e&&typeof e.id==='string'&&typeof e.listId==='string'&&typeof e.checked==='boolean').map(e=>[e.id,e]))}catch{return new Map()}
+}
+function storeOfflineChecks(ownerId){
+ if(!offlineChecks.size){waitingAnnounced=false;removeLocal(offlineChecksKey(ownerId));return true}
+ return writeLocal(offlineChecksKey(ownerId),JSON.stringify([...offlineChecks.values()]));
+}
+function overlayChecks(){for(const item of items){const entry=offlineChecks.get(item.id);if(entry)item.checked=entry.checked}}
+// Gleicht gemerkte Häkchen mit dem frischen Serverstand ab. Offene Absichten bleiben sichtbar und werden danach übertragen.
+function reconcileChecks(serverItems,serverLists){
+ let discarded=0;if(!offlineChecks.size)return discarded;
+ for(const [id,entry] of offlineChecks){
+  const row=serverItems.find(i=>i.id===id);
+  if(!row){offlineChecks.delete(id);continue}
+  entry.confirmed=Boolean(row.checked);entry.uncertain=false;
+  if(entry.confirmed===entry.checked){offlineChecks.delete(id);continue}
+  // Nach einem Tag kann die Liste schon für den nächsten Einkauf vorbereitet sein.
+  const changedAt=Date.parse(serverLists.find(l=>l.id===row.list_id)?.updated_at);
+  if(Date.now()-entry.at>CHECK_REVIEW_MS&&changedAt>entry.at){offlineChecks.delete(id);discarded++;continue}
+  row.checked=entry.checked;
+ }
+ storeOfflineChecks(user.id);return discarded;
+}
+function flushOfflineChecks(){
+ if(!user||demo||busy||!navigator.onLine)return;
+ for(const entry of offlineChecks.values())if(!pendingChecks.has(entry.id)&&entry.checked!==entry.confirmed)startCheckSave(entry,true);
+ if(pendingChecks.size)render();
 }
 function checkOwnerCurrent(write){return user?.id===write.ownerId&&checkSessionEpoch===write.epoch&&pendingChecks.get(write.id)===write}
 function toggleItemChecked(id){
  if(!user||demo)throw Error('Bitte melde dich an.');
- if(!navigator.onLine)throw Error('Du bist offline. Zum Abhaken brauchst du eine Verbindung.');
  if(busy)throw Error('Bitte warte, bis die vorige Änderung gespeichert ist.');
  const item=items.find(i=>i.id===id);if(!item)throw Error('Das Produkt ist nicht mehr in der Liste.');
- let write=pendingChecks.get(id);
- if(write){write.desired=!item.checked;item.checked=write.desired;checkRevision++;render();return write.promise}
- write={id,ownerId:user.id,epoch:checkSessionEpoch,listId:item.list_id,name:item.name,confirmed:Boolean(item.checked),desired:!item.checked,promise:null};
- pendingChecks.set(id,write);item.checked=write.desired;checkRevision++;render();
- write.promise=saveItemCheck(write);return write.promise;
+ const write=pendingChecks.get(id),known=offlineChecks.get(id);
+ const entry={id,listId:item.list_id,checked:!item.checked,confirmed:write?write.confirmed:known?known.confirmed:Boolean(item.checked),uncertain:Boolean(known?.uncertain),at:Date.now()};
+ item.checked=entry.checked;checkRevision++;
+ // Vor der Übertragung speichern, damit das Häkchen auch ein Schließen der App übersteht.
+ if(entry.checked===entry.confirmed&&!write&&!entry.uncertain)offlineChecks.delete(id);else offlineChecks.set(id,entry);
+ const stored=storeOfflineChecks(user.id);
+ if(write){write.desired=entry.checked;render();return write.promise}
+ if(!navigator.onLine||entry.checked===entry.confirmed){
+  render();if(!stored)toast('Das Häkchen konnte auf diesem Gerät nicht gespeichert werden. Lass die App bis zur nächsten Verbindung geöffnet.');
+  if(navigator.onLine)scheduleRefresh();
+  return Promise.resolve(true);
+ }
+ const save=startCheckSave(entry);render();return save;
+}
+function startCheckSave(entry,waited=false){
+ const write={id:entry.id,ownerId:user.id,epoch:checkSessionEpoch,listId:entry.listId,name:items.find(i=>i.id===entry.id)?.name||'Produkt',confirmed:entry.confirmed,desired:entry.checked,waited,promise:null};
+ pendingChecks.set(entry.id,write);write.promise=saveItemCheck(write);return write.promise;
 }
 async function saveItemCheck(write){
- let success=true;
+ let success=true,waiting=false;
  try{
   while(checkOwnerCurrent(write)&&write.desired!==write.confirmed){
-   if(!navigator.onLine)throw Error('Die Verbindung wurde unterbrochen.');
+   if(!navigator.onLine)throw connectionError();
    const target=write.desired;
    const result=await client.from('shopping_items').update({checked:target}).eq('id',write.id).eq('list_id',write.listId).select('id');
    if(!checkOwnerCurrent(write))return false;
-   if(result.error)throw result.error;
-   if(!result.data?.length)throw Error('Das Produkt ist nicht mehr verfügbar oder nicht mehr freigegeben.');
+   if(result.error)throw connectionFailure(result.error,result.status)?connectionError(result.error.message):result.error;
+   if(!result.data?.length){await requireSession();if(!checkOwnerCurrent(write))return false;throw Error('Das Produkt ist nicht mehr verfügbar oder nicht mehr freigegeben.')}
    write.confirmed=target;
    cacheConfirmedChecks(write.ownerId);
   }
  }catch(error){
   if(!checkOwnerCurrent(write))return false;
-  const item=items.find(i=>i.id===write.id);if(item)item.checked=write.confirmed;
-  success=false;toast(`„${write.name}“ konnte nicht gespeichert werden. Der letzte bestätigte Stand wurde wiederhergestellt. ${errorMessage(error)}`);
+  success=false;waiting=connectionFailure(error);
+  if(waiting){
+   // Unklar, ob der Server die Änderung noch erhalten hat: Der nächste Abgleich entscheidet.
+   const entry=offlineChecks.get(write.id);if(entry){entry.confirmed=write.confirmed;entry.uncertain=true}
+   if(!waitingAnnounced){waitingAnnounced=true;toast('Keine Verbindung. Das Häkchen ist auf diesem Gerät gespeichert und wird später übertragen.')}
+  }else{
+   const item=items.find(i=>i.id===write.id);if(item)item.checked=write.confirmed;
+   toast(`„${write.name}“ konnte nicht gespeichert werden. Der letzte bestätigte Stand wurde wiederhergestellt. ${errorMessage(error)}`);
+  }
  }finally{
   if(checkOwnerCurrent(write)){
-   pendingChecks.delete(write.id);checkRevision++;cacheConfirmedChecks(write.ownerId);render();
-   // One trailing refresh updates server audit fields, without blocking the next tap.
-   if(!pendingChecks.size)scheduleRefresh();
+   pendingChecks.delete(write.id);if(!waiting)offlineChecks.delete(write.id);
+   storeOfflineChecks(write.ownerId);checkRevision++;cacheConfirmedChecks(write.ownerId);
+   if(success&&write.waited)transferredChecks++;
+   render();
+   if(!pendingChecks.size){
+    if(transferredChecks&&!offlineChecks.size)toast(transferredChecks===1?'1 Häkchen übertragen':`${transferredChecks} Häkchen übertragen`);
+    transferredChecks=0;
+    // One trailing refresh updates server audit fields, without blocking the next tap.
+    // After a connection failure the regular interval retries instead.
+    if(!waiting)scheduleRefresh();
+   }
   }
  }
  return success;
 }
 window.addEventListener('beforeunload',event=>{if(pendingChecks.size){event.preventDefault();event.returnValue=''}});
-async function mutate(table,action,payload,id){if(pendingChecks.size)throw Error('Bitte warte kurz, bis die Häkchen gespeichert sind.');if(busy)throw Error('Bitte warte, bis die vorige Änderung gespeichert ist.');if(!demo&&!navigator.onLine)throw Error('Du bist offline. Bitte verbinde dich zum Speichern mit dem Internet.');busy=true;try{if(demo){const data=table==='shopping_lists'?lists:table==='shopping_catalog'?catalog:items;if(action==='insert')data.push({...payload,id:crypto.randomUUID(),created_at:new Date().toISOString(),archived:false,checked:false});else if(action==='delete'){const index=data.findIndex(i=>i.id===id);if(index>=0)data.splice(index,1)}else Object.assign(data.find(i=>i.id===id),payload);if(table==='shopping_items')touchDemoList(payload.list_id||items.find(i=>i.id===id)?.list_id||selected);if(table==='shopping_lists')touchDemoList(id);persistDemo();}else{let query=client.from(table);query=action==='insert'?query.insert(payload):action==='delete'?query.delete().eq('id',id):query.update(payload).eq('id',id);const result=await query.select('id');if(result.error)throw result.error;if(!result.data?.length)throw Error('Die Änderung konnte nicht gespeichert werden. Bitte aktualisiere die Liste.')} }finally{busy=false}await refresh(true);render()}
+async function mutate(table,action,payload,id){if(offlineChecks.size&&navigator.onLine)throw Error('Bitte warte kurz, bis die Häkchen gespeichert sind.');if(busy)throw Error('Bitte warte, bis die vorige Änderung gespeichert ist.');if(!demo&&!navigator.onLine)throw Error('Du bist offline. Bitte verbinde dich zum Speichern mit dem Internet.');busy=true;try{if(demo){const data=table==='shopping_lists'?lists:table==='shopping_catalog'?catalog:items;if(action==='insert')data.push({...payload,id:crypto.randomUUID(),created_at:new Date().toISOString(),archived:false,checked:false});else if(action==='delete'){const index=data.findIndex(i=>i.id===id);if(index>=0)data.splice(index,1)}else Object.assign(data.find(i=>i.id===id),payload);if(table==='shopping_items')touchDemoList(payload.list_id||items.find(i=>i.id===id)?.list_id||selected);if(table==='shopping_lists')touchDemoList(id);persistDemo();}else{let query=client.from(table);query=action==='insert'?query.insert(payload):action==='delete'?query.delete().eq('id',id):query.update(payload).eq('id',id);const result=await query.select('id');if(result.error)throw result.error;if(!result.data?.length)throw Error('Die Änderung konnte nicht gespeichert werden. Bitte aktualisiere die Liste.')} }finally{busy=false}await refresh(true);render()}
 function formDialog(kind,id,seed={}){
  const isList=kind==='list',isCatalog=kind==='catalog',data=(isList?lists:isCatalog?catalog:items).find(i=>i.id===id)||seed;
  const listOptions=lists.filter(l=>!l.archived);
@@ -180,7 +248,7 @@ function updateDialogViewport(){const height=window.visualViewport?.height;if(he
 window.visualViewport?.addEventListener('resize',updateDialogViewport);updateDialogViewport();
 async function deleteCheckedItems(){
  if(!user)throw Error('Bitte melde dich an.');
- if(busy||pendingChecks.size)throw Error('Bitte warte kurz, bis die Änderungen gespeichert sind.');
+ if(busy||(offlineChecks.size&&navigator.onLine))throw Error('Bitte warte kurz, bis die Änderungen gespeichert sind.');
  if(!navigator.onLine)throw Error('Du bist offline. Zum Entfernen brauchst du eine Verbindung.');
  const list=lists.find(l=>l.id===selected);if(!list||!canViewList(list))throw Error('Die Liste ist nicht mehr verfügbar.');
  const targets=items.filter(i=>i.list_id===list.id&&i.checked).map(i=>i.id);
@@ -201,7 +269,7 @@ async function deleteCheckedItems(){
  }
 }
 async function deleteArchivedList(id){
- if(pendingChecks.size)throw Error('Bitte warte kurz, bis die Häkchen gespeichert sind.');
+ if(offlineChecks.size&&navigator.onLine)throw Error('Bitte warte kurz, bis die Häkchen gespeichert sind.');
  if(!user)throw Error('Bitte melde dich an.');
  if(busy)throw Error('Bitte warte, bis die vorige Änderung gespeichert ist.');
  if(!navigator.onLine)throw Error('Du bist offline. Zum Löschen brauchst du eine Verbindung.');
@@ -250,25 +318,34 @@ function passwordDialog(){
 function stopRealtime(){realtimeReady=false;clearTimeout(realtimeTimer);if(realtimeChannel){client.removeChannel(realtimeChannel);realtimeChannel=null}}
 function startRealtime(){stopRealtime();if(!client||!user||demo)return;realtimeChannel=client.channel('shopping-family-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'shopping_lists'},()=>scheduleRefresh()).on('postgres_changes',{event:'*',schema:'public',table:'shopping_items'},()=>scheduleRefresh()).on('postgres_changes',{event:'*',schema:'public',table:'shopping_catalog'},()=>scheduleRefresh()).on('postgres_changes',{event:'*',schema:'public',table:'shopping_preferences',filter:'user_id=eq.'+user.id},()=>scheduleRefresh()).subscribe(state=>{realtimeReady=state==='SUBSCRIBED';if(realtimeReady)refresh();else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(state)){if(view!=='settings')toast('Live-Verbindung unterbrochen. Automatischer Abgleich bleibt aktiv.');render()}})}
 function scheduleRefresh(){clearTimeout(realtimeTimer);realtimeTimer=setTimeout(()=>refresh(true),100)}
-async function setUser(next){
+async function setUser(next,serverUnreachable=false){
  const generation=++authGeneration;
- if(next?.id!==user?.id){checkSessionEpoch++;checkRevision++;pendingChecks.clear()}
+ if(next?.id!==user?.id){checkSessionEpoch++;checkRevision++;pendingChecks.clear();transferredChecks=0}
  restoringUserId=next?.id||null;
  const previousUserId=user?.id,changed=previousUserId!==next?.id;
  let preloaded=null,preloadRevision=checkRevision;
  if(next&&!demo){
-  let own=null;
-  if(!navigator.onLine){
-   try{own=JSON.parse(localStorage.getItem('grevingshop-profile:'+next.id)||'null')}catch{}
-   if(!own||own.id!==next.id||own.email!==next.email?.toLowerCase())throw Error('Bitte verbinde dich für die erste Anmeldung auf diesem Gerät mit dem Internet.');
+  let own=null,known=null;
+  try{known=JSON.parse(localStorage.getItem('grevingshop-profile:'+next.id)||'null')}catch{}
+  if(known?.id!==next.id||known.email!==next.email?.toLowerCase())known=null;
+  const useKnownProfile=()=>{
    if(changed)for(const id of Object.keys(ITEM_CREATORS))delete ITEM_CREATORS[id];
-   for(const key of Object.keys(FAMILY))delete FAMILY[key];FAMILY[own.name]=own.email;
-  }else{
+   for(const key of Object.keys(FAMILY))delete FAMILY[key];FAMILY[known.name]=known.email;
+  };
+  if(!navigator.onLine){
+   if(!known)throw Error('Bitte verbinde dich für die erste Anmeldung auf diesem Gerät mit dem Internet.');
+   useKnownProfile();
+  }else if(serverUnreachable&&known){useKnownProfile();profileUnchecked=true}
+  else{
    preloaded=fetchShopData(next.id).catch(()=>null);
    const privacyCheck=Promise.resolve().then(()=>client.rpc('shopping_privacy_version')).catch(()=>null);
    const creatorCheck=Promise.resolve().then(()=>client.rpc('shopping_user_names')).catch(()=>null);
-   const {data,error}=await client.rpc('shopping_family_profiles');
+   const profileCheck=Promise.resolve().then(()=>client.rpc('shopping_family_profiles'));
+   const {data,error,status:rpcStatus}=await (known?withTimeout(profileCheck,ACCOUNT_TIMEOUT_MS).catch(error=>({error})):profileCheck);
    if(generation!==authGeneration)return;
+   // Empfang gemeldet, aber kein Netz: mit dem hier bereits geprüften Konto weiterarbeiten.
+   if(error&&known&&connectionFailure(error,rpcStatus)){useKnownProfile();profileUnchecked=true;preloaded=null}
+   else{
    if(error)throw Error('Die Kontoprüfung konnte nicht abgeschlossen werden. Bitte Verbindung prüfen und erneut versuchen.');
    privateListsReady=(await privacyCheck)?.data===1;
    if(generation!==authGeneration)return;
@@ -280,6 +357,7 @@ async function setUser(next){
    for(const id of Object.keys(ITEM_CREATORS))delete ITEM_CREATORS[id];
    if(!creatorResult?.error&&Array.isArray(creatorResult?.data))for(const row of creatorResult.data)if(typeof row.user_id==='string'&&Object.hasOwn(FAMILY,row.display_name))ITEM_CREATORS[row.user_id]=row.display_name;
    writeLocal('grevingshop-profile:'+next.id,JSON.stringify({id:next.id,name:own.display_name,email:own.email.toLowerCase()}));
+   }
   }
  }
  if(generation!==authGeneration)return;
@@ -288,14 +366,14 @@ async function setUser(next){
  if(changed&&previousUserId){removeLocal('grevingshop-cache:'+previousUserId);removeLocal('grevingshop-profile:'+previousUserId)}
  user=next;sessionRestoring=false;restoringUserId=null;
  if(changed){catalogSelection.clear();catalogTarget='';preferencesRevision++;preferencesDirty=Boolean(next&&localStorage.getItem(preferenceKey(next)+':pending'));preferencesStatus='';preferences=cachedPreferences(next);view=preferences.startPage;theme()}
- if(!next){stopRealtime();lists=[];items=[];catalog=[];catalogError='';selected=null;lastSync=null;cloudError='';await stopShopping()}
+ if(!next){stopRealtime();offlineChecks=new Map();waitingAnnounced=false;profileUnchecked=false;lists=[];items=[];catalog=[];catalogError='';selected=null;lastSync=null;cloudError='';await stopShopping()}
  else if(changed){
-  lists=[];items=[];catalog=[];catalogError='';selected=null;
-  try{const cached=JSON.parse(localStorage.getItem('grevingshop-cache:'+next.id)||'null');if(cached){({lists,items,catalog}=cachedListData(cached,user));lastSync=new Date(cached.at)}}catch{}
+  lists=[];items=[];catalog=[];catalogError='';selected=null;offlineChecks=loadOfflineChecks(next.id);waitingAnnounced=false;
+  try{const cached=JSON.parse(localStorage.getItem('grevingshop-cache:'+next.id)||'null');if(cached){({lists,items,catalog}=cachedListData(cached,user));overlayChecks();lastSync=new Date(cached.at)}}catch{}
  }
  loading=Boolean(next&&navigator.onLine);render();
  if(next){
-  if(navigator.onLine){startRealtime();await refresh(false,preloaded,preloadRevision);if(generation!==authGeneration)return;if(changed){view=preferences.startPage;render()}if(preferencesDirty)await savePreferences()}
+  if(navigator.onLine){startRealtime();await refresh(false,preloaded,preloadRevision);if(generation!==authGeneration)return;if(changed&&!selected){view=preferences.startPage;render()}if(preferencesDirty)await savePreferences()}
   else{stopRealtime();loading=false;render()}
  }
 }
@@ -304,7 +382,7 @@ async function requestWake(){if(!wakeWanted||document.visibilityState!=='visible
 async function releaseWake(){wakeWanted=false;const current=wake;wake=null;wakeError='';if(current)await current.release();render()}
 async function stopShopping(){shopping=false;await releaseWake()}
 function appearance(){dialog('Deine Darstellung',`<div class="field"><label for="scheme">Farbschema wie in Greving.Fit</label><select id="scheme">${COLOR_SCHEMES.map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div><div class="field"><label for="mode">Darstellung</label><select id="mode"><option value="light">Hell</option><option value="dark">Dunkel</option></select></div><div class="actions"><button class="button" data-action="close">Fertig</button></div>`);$('#scheme').value=preferences.scheme||'energy';$('#mode').value=preferences.theme||'light';for(const id of ['scheme','mode'])$('#'+id).onchange=()=>{preferences={...preferences,scheme:$('#scheme').value,theme:$('#mode').value};savePreferences();if(view==='settings')render()}}
-document.addEventListener('click',async event=>{const b=event.target.closest('button,a.brand-name');if(!b)return;try{if(b.matches('a.brand-name')){event.preventDefault();selected=null;view='lists';await stopShopping();render();return}if(b.dataset.view){setMenu(false);selected=null;view=b.dataset.view;await stopShopping();render();return}if(b.dataset.catalogRemove){if(confirm('Dieses Produkt aus dem Warenkatalog entfernen?'))await mutate('shopping_catalog','delete',{},b.dataset.catalogRemove);return}if(b.dataset.deleteList){await deleteArchivedList(b.dataset.deleteList);return}if(b.dataset.list){selected=b.dataset.list;search='';filter='all';render();return}if(b.dataset.check){await toggleItemChecked(b.dataset.check);return}if(b.dataset.editItem){formDialog('item',b.dataset.editItem);return}switch(b.dataset.action){case'new-catalog-product':formDialog('catalog');break;case'catalog-bulk-add':await addCatalogSelection();break;case'catalog-clear':catalogSelection.clear();render();break;case'close':$('#modal').close();break;case'login':account();break;case'retry-session':await resumeShopSession();break;case'change-password':passwordDialog();break;case'leave-demo':demo=false;lists=[];items=[];catalog=[];selected=null;view='lists';await stopShopping();await setUser(user);break;case'logout':{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;$('#modal').close();await setUser(null);break}case'new-list':formDialog('list');break;case'edit-list':formDialog('list',selected);break;case'new-item':formDialog('item');break;case'back':selected=null;await stopShopping();render();break;case'refresh':await refresh();break;case'shopping':setMenu(false);shopping=!shopping;if(shopping){wakeWanted=true;await requestWake()}else await releaseWake();render();break;case'retry-wake':wakeWanted=true;await requestWake();break;case'wake':if(wake)await releaseWake();else{wakeWanted=true;await requestWake()}break;case'archive':{const l=lists.find(l=>l.id===selected),wasArchived=l.archived;await mutate('shopping_lists','update',{archived:!wasArchived},l.id);selected=null;await stopShopping();render();toast(wasArchived?'Liste wiederhergestellt':'Liste archiviert');break}case'delete-checked':await deleteCheckedItems();break;case'reset':if(confirm('Alle Häkchen dieser Liste zurücksetzen?')){const targets=items.filter(i=>i.list_id===selected&&i.checked);for(const i of targets)await mutate('shopping_items','update',{checked:false},i.id);toast('Alle Produkte sind wieder offen')}break;case'appearance':appearance();break;case'settings-account':account();break;case'settings-theme':preferences={...preferences,theme:preferences.theme==='dark'?'light':'dark'};await savePreferences();render();break;case'settings-sync':if(user)await refresh();else account();break;case'settings-wake':preferences.keepAwake=preferences.keepAwake===false;writeLocal('grevingshop-preferences',JSON.stringify(preferences));if(!preferences.keepAwake)await releaseWake();render();break;case'install':await installApp();break}}catch(e){toast(errorMessage(e))}});
+document.addEventListener('click',async event=>{const b=event.target.closest('button,a.brand-name');if(!b)return;try{if(b.matches('a.brand-name')){event.preventDefault();selected=null;view='lists';await stopShopping();render();return}if(b.dataset.view){setMenu(false);selected=null;view=b.dataset.view;await stopShopping();render();return}if(b.dataset.catalogRemove){if(confirm('Dieses Produkt aus dem Warenkatalog entfernen?'))await mutate('shopping_catalog','delete',{},b.dataset.catalogRemove);return}if(b.dataset.deleteList){await deleteArchivedList(b.dataset.deleteList);return}if(b.dataset.list){selected=b.dataset.list;search='';filter='all';render();return}if(b.dataset.check){await toggleItemChecked(b.dataset.check);return}if(b.dataset.editItem){formDialog('item',b.dataset.editItem);return}switch(b.dataset.action){case'new-catalog-product':formDialog('catalog');break;case'catalog-bulk-add':await addCatalogSelection();break;case'catalog-clear':catalogSelection.clear();render();break;case'close':$('#modal').close();break;case'login':account();break;case'retry-session':await resumeShopSession();break;case'change-password':passwordDialog();break;case'leave-demo':demo=false;lists=[];items=[];catalog=[];selected=null;view='lists';await stopShopping();await setUser(user);break;case'logout':{const owner=user?.id,count=offlineChecks.size;if(count&&!confirm(count===1?'Ein Häkchen ist noch nicht übertragen und geht beim Abmelden verloren. Trotzdem abmelden?':`${count} Häkchen sind noch nicht übertragen und gehen beim Abmelden verloren. Trotzdem abmelden?`))break;const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;if(owner)removeLocal(offlineChecksKey(owner));$('#modal').close();await setUser(null);break}case'new-list':formDialog('list');break;case'edit-list':formDialog('list',selected);break;case'new-item':formDialog('item');break;case'back':selected=null;await stopShopping();render();break;case'refresh':await refresh();break;case'shopping':setMenu(false);shopping=!shopping;if(shopping){wakeWanted=true;await requestWake()}else await releaseWake();render();break;case'retry-wake':wakeWanted=true;await requestWake();break;case'wake':if(wake)await releaseWake();else{wakeWanted=true;await requestWake()}break;case'archive':{const l=lists.find(l=>l.id===selected),wasArchived=l.archived;await mutate('shopping_lists','update',{archived:!wasArchived},l.id);selected=null;await stopShopping();render();toast(wasArchived?'Liste wiederhergestellt':'Liste archiviert');break}case'delete-checked':await deleteCheckedItems();break;case'reset':if(confirm('Alle Häkchen dieser Liste zurücksetzen?')){const targets=items.filter(i=>i.list_id===selected&&i.checked);for(const i of targets)await mutate('shopping_items','update',{checked:false},i.id);toast('Alle Produkte sind wieder offen')}break;case'appearance':appearance();break;case'settings-account':account();break;case'settings-theme':preferences={...preferences,theme:preferences.theme==='dark'?'light':'dark'};await savePreferences();render();break;case'settings-sync':if(user)await refresh();else account();break;case'settings-wake':preferences.keepAwake=preferences.keepAwake===false;writeLocal('grevingshop-preferences',JSON.stringify(preferences));if(!preferences.keepAwake)await releaseWake();render();break;case'install':await installApp();break}}catch(e){toast(errorMessage(e))}});
 function setMenu(open,restoreFocus=false){const panel=$('#appMenu'),toggle=$('#menuToggle'),wasHidden=panel.hidden;panel.hidden=!open;if(open&&wasHidden){const button=toggle.getBoundingClientRect(),bounds=panel.getBoundingClientRect(),x=button.left+button.width/2-bounds.left,y=button.top+button.height/2-bounds.top,radius=Math.hypot(Math.max(Math.abs(x),Math.abs(bounds.width-x)),Math.max(Math.abs(y),Math.abs(bounds.height-y)))+60;panel.style.setProperty('--menu-origin-x',`${x}px`);panel.style.setProperty('--menu-origin-y',`${y}px`);panel.style.setProperty('--menu-reveal-radius',`${radius}px`)}toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Menü schließen':'Menü öffnen');if(open)panel.querySelector('.active')?.focus({preventScroll:true});else if(restoreFocus)toggle.focus({preventScroll:true})}
 $('#menuToggle').onclick=()=>setMenu($('#appMenu').hidden);
 document.addEventListener('click',event=>{if(!$('#appMenu').hidden&&!event.target.closest('#appMenu,#menuToggle'))setMenu(false)});
@@ -315,12 +393,14 @@ $('#avatar').onclick=goToStartPage;$('#account').onclick=async()=>{if(user){awai
 document.addEventListener('input',e=>{if(e.target.id==='name'&&$('#category')){const option=$('#category').querySelector('[value=auto]');if(option)option.textContent='Automatisch: '+suggestProductCategory(e.target.value)}if(e.target.id==='catalogSearch'){catalogSearch=e.target.value;render()}if(e.target.id==='search'){const position=e.target.selectionStart;search=e.target.value;render();$('#search').focus();$('#search').setSelectionRange(position,position)}});
 document.addEventListener('change',e=>{if(e.target.dataset.preference){preferences[e.target.dataset.preference]=e.target.value;savePreferences();render()}if(e.target.id==='filter'){filter=e.target.value;render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){requestWake();refresh(true)}});window.addEventListener('online',async()=>{if(user&&!demo){if(preferencesDirty)await savePreferences();startRealtime()}refresh()});window.addEventListener('offline',render);
-setInterval(()=>{if(document.visibilityState==='visible'&&!realtimeReady)refresh(true)},5000);
+setInterval(()=>{if(document.visibilityState==='visible'&&(!realtimeReady||offlineChecks.size))refresh(true)},5000);
 let sessionResume=null;
+// Ein abgelaufenes Zugriffstoken lässt sich ohne Netz nicht erneuern. Das gespeicherte Konto darf den lokalen Stand trotzdem öffnen.
+function storedAccount(){try{const saved=JSON.parse(sessionStorageArea.getItem('grevingshop-auth-v1')||'null')?.user;return saved?.id&&saved.email?saved:null}catch{return null}}
 function resumeShopSession(){
  if(!client||demo||sessionResume)return sessionResume;
  const generation=authGeneration;
- sessionResume=(async()=>{const {data,error}=await client.auth.getSession();if(error)throw error;if(generation!==authGeneration)return;if(data.session?.user&&data.session.user.id!==user?.id)await setUser(data.session.user);else if(!data.session){sessionRestoring=false;restoringUserId=null;render()}})().catch(e=>{cloudError=errorMessage(e);render()}).finally(()=>{sessionResume=null});
+ sessionResume=(async()=>{if(!navigator.onLine&&!user){const saved=storedAccount();if(saved){await setUser(saved);return}}const {data,error}=await withTimeout(client.auth.getSession(),ACCOUNT_TIMEOUT_MS).catch(error=>({error}));if(generation!==authGeneration)return;if(error){const saved=!user&&connectionFailure(error)?storedAccount():null;if(!saved)throw error;await setUser(saved,true);return}if(data.session?.user&&data.session.user.id!==user?.id)await setUser(data.session.user);else if(!data.session){sessionRestoring=false;restoringUserId=null;render()}})().catch(e=>{cloudError=errorMessage(e);render()}).finally(()=>{sessionResume=null});
  return sessionResume;
 }
 window.addEventListener('pageshow',()=>resumeShopSession());
@@ -433,8 +513,8 @@ function normalizedProductName(name){return String(name||'').trim().replace(/\s+
 function touchDemoList(id){const list=lists.find(l=>l.id===id);if(list){list.updated_at=new Date().toISOString();list.updated_by_name='Vorschau'}}
 function persistDemo(){writeLocal('grevingshop-demo',JSON.stringify({lists,items,catalog}))}
 
-const grevingInterface=window.GrevingUX?.mount({app:'shop',name:'GrevingShop',version:'42',url:'https://ydmkutpcrurzsypszrob.supabase.co',key:'sb_publishable_bboirRaMhlGPM0eQ6TgYtg_mjHPdBqz',
+const grevingInterface=window.GrevingUX?.mount({app:'shop',name:'GrevingShop',version:'43',url:'https://ydmkutpcrurzsypszrob.supabase.co',key:'sb_publishable_bboirRaMhlGPM0eQ6TgYtg_mjHPdBqz',
  profile:'#avatar',brand:'.brand-name',menu:'#appMenu',toggle:'#menuToggle',sync:'#account',install:'#installApp',update:'#updateApp',settings:'#app[data-ux-settings="true"]',
  account:()=>!demo?user:null,token:async()=>{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error('Bitte erneut anmelden.');return data.session.access_token;},
- home:goToStartPage,state:()=>({busy:busy||loading||pendingChecks.size>0,ready:Boolean(lastSync)&&!cloudError,error:cloudError,time:lastSync}),defaults:()=>preferences,
- applyScheme:scheme=>{preferences={...preferences,scheme};document.documentElement.dataset.scheme=scheme;},offline:'Offline siehst du den zuletzt geladenen Stand. Änderungen an Listen und Produkten benötigen Internet.'});
+ home:goToStartPage,state:()=>({busy:busy||loading||pendingChecks.size>0,ready:Boolean(lastSync)&&!cloudError&&!offlineChecks.size,error:cloudError,time:lastSync}),defaults:()=>preferences,
+ applyScheme:scheme=>{preferences={...preferences,scheme};document.documentElement.dataset.scheme=scheme;},offline:'Offline siehst du den zuletzt geladenen Stand und kannst weiter abhaken. Andere Änderungen an Listen und Produkten benötigen Internet.'});
