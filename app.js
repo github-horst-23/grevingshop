@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='45';
+const APP_VERSION='46';
 const FAMILY={};
 const ITEM_CREATORS={};
 const pendingChecks=new Map();let checkRevision=0,checkSessionEpoch=0;
@@ -554,7 +554,7 @@ function normalizedProductName(name){return String(name||'').trim().replace(/\s+
 function touchDemoList(id){const list=lists.find(l=>l.id===id);if(list){list.updated_at=new Date().toISOString();list.updated_by_name='Vorschau'}}
 function persistDemo(){writeLocal('grevingshop-demo',JSON.stringify({lists,items,catalog}))}
 
-const grevingInterface=window.GrevingUX?.mount({app:'shop',name:'GrevingShop',version:'45',url:'https://ydmkutpcrurzsypszrob.supabase.co',key:'sb_publishable_bboirRaMhlGPM0eQ6TgYtg_mjHPdBqz',
+const grevingInterface=window.GrevingUX?.mount({app:'shop',name:'GrevingShop',version:'46',url:'https://ydmkutpcrurzsypszrob.supabase.co',key:'sb_publishable_bboirRaMhlGPM0eQ6TgYtg_mjHPdBqz',
  profile:'#avatar',brand:'.brand-name',menu:'#appMenu',toggle:'#menuToggle',sync:'#account',install:'#installApp',update:'#updateApp',settings:'#app[data-ux-settings="true"]',
  account:()=>!demo?user:null,token:async()=>{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error('Bitte erneut anmelden.');return data.session.access_token;},
  home:goToStartPage,level:()=>(view===preferences.startPage?0:1)+(selected?1:0)+(selected&&shopping?1:0),
