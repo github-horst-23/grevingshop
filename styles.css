@@ -133,3 +133,17 @@ label.privacy-option{display:flex;align-items:center;gap:10px;min-height:44px;cu
 }
 
 :root[data-scheme][data-theme=dark] .list-scope.private{color:var(--ux-tint-text)}
+
+/* Artikel auf eine andere Liste verschieben */
+.move-item{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--text);font:inherit;text-align:left;grid-template-columns:44px minmax(0,1fr) minmax(0,76px)}
+.item.move-item .check{border-radius:10px}
+.move-item[aria-checked=true] .check{background:var(--primary);border-color:var(--primary)}
+.move-item .item-info>*{display:block}.move-note{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.item.move-item.long-quantity .item-info,.item.move-item.long-quantity .quantity{grid-column:2/-1}
+.move-button{width:100%;min-height:48px;margin:4px 0 10px}
+.move-targets{display:grid;gap:10px;margin:12px 0}
+#modal .move-targets .list-card{margin:0;padding:14px 16px;border:1px solid var(--line)}
+.move-targets .card-top strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:18px;line-height:1.3}
+.move-hint{display:block;margin-top:4px;color:var(--muted);font-size:14px}
+#toast:has(.toast-action){width:max-content}
+.toast-action{display:inline-block;min-height:44px;margin:-6px -8px -6px 8px;padding:0 10px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}

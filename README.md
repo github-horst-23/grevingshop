@@ -4,7 +4,7 @@ Gemeinsame und private Einkaufslisten sowie ein Warenkatalog für die freigegebe
 
 [App öffnen](https://github-horst-23.github.io/grevingshop/) · [Smartphone-Vorschau](https://github-horst-23.github.io/grevingshop/s24fe.html) · [PDF-Anleitung](GrevingShop-Anleitung.pdf) · [Technische Dokumentation](GrevingShop-Dokumentation.pdf)
 
-**Aktuelle Fassung:** Version 46, Stand 30.12.2026.
+**Aktuelle Fassung:** Version 47, Stand 02.01.2027.
 
 ## Schnellstart
 
@@ -23,6 +23,7 @@ Die Rubrik **Familie** entfällt. Ein bisher dafür eingestellter Startbereich �
 | --- | --- |
 | Meine Listen | Listen anlegen, über die drei Punkte umbenennen und mit Notizen versehen |
 | Produkte | Name, Menge, Notiz und Kategorie erfassen; bearbeiten, entfernen und abhaken |
+| Verschieben | Einzelne oder mehrere Produkte auf eine andere aktive Liste verschieben, mit **Rückgängig** |
 | Einkauf | Sofortige Häkchen und Fortschritt; Hintergrundspeicherung; mit **Beenden** zurück zur normalen Ansicht |
 | Aufräumen | **Besorgte entfernen (Anzahl)** löscht nach Bestätigung die abgehakten Produkte der aktuellen Liste gesammelt |
 | Warenkatalog | Produkte direkt anlegen, suchen und mehrere ausgewählte Produkte gemeinsam auf eine aktive Liste übernehmen |
@@ -40,6 +41,16 @@ Die automatische Gruppierung folgt dieser allgemeinen Supermarkt-Reihenfolge:
 Eine manuell gewählte Kategorie hat Vorrang. Die Erkennung arbeitet lokal ohne zusätzlichen Dienst. Innerhalb einer Liste werden Bearbeiter und Zeitpunkt der letzten Änderung angezeigt.
 
 Listen, Archiv und Katalog liegen auf Smartphones in der Leiste am unteren Rand. Die eigenen Initialen oben rechts öffnen die Einstellungen; dort ruft **Jetzt synchronisieren** den aktuellen Cloud-Stand ab. **＋ Produkt** öffnet ein Fenster, das nach jedem Produkt offen bleibt, bis **Fertig** gedrückt wird. Wer ein Produkt angelegt hat, steht unter **Produkt bearbeiten**.
+
+## Artikel auf eine andere Liste verschieben
+
+**Ein Artikel:** Über die drei Punkte **Produkt bearbeiten** öffnen, **Auf andere Liste verschieben** wählen und die Zielliste antippen. Noch nicht gespeicherte Eingaben im Fenster werden dabei mitgespeichert.
+
+**Mehrere Artikel:** Unter der Liste **Artikel verschieben** wählen, die Artikel antippen, dann **verschieben …** und die Zielliste wählen.
+
+Menge, Notiz, Kategorie, Häkchen und Ersteller bleiben erhalten. Nach dem Verschieben steht kurz **Rückgängig** bereit. Zur Auswahl stehen alle sichtbaren aktiven Listen. Beim Wechsel zwischen gemeinsamer und privater Liste steht an der Zielliste, ob andere den Artikel danach noch sehen. Verschieben braucht eine Internetverbindung.
+
+Für bestehende Installationen ist einmalig [supabase-move-items.sql](supabase-move-items.sql) nötig; in der produktiven Datenbank der Familie ist die Freigabe seit 02.01.2027 aktiv. Die Regeln für private Listen prüfen Quelle und Ziel weiterhin serverseitig.
 
 ## Abhaken und besorgte Produkte entfernen
 
