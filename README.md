@@ -117,7 +117,7 @@ Keinen zusätzlichen Ordner und keine `docs`-Verschachtelung hochladen. Der Uplo
 
 ## Supabase einrichten
 
-Für eine neue Installation das [vollständige Setup](supabase-setup.sql) verwenden; für eine bestehende Installation die erforderlichen [Erweiterungen](supabase-update.sql), [Katalog-Erweiterung](supabase-catalog.sql) und [Startbereich-Korrektur](supabase-preferences-startpage.sql) beachten. Die Skripte vor Ausführung prüfen; das ZIP führt sie nicht automatisch aus.
+Für eine neue Installation das [vollständige Setup](supabase-setup.sql) verwenden; für eine bestehende Installation die [Erweiterungen](supabase-update.sql), die Katalog und Startbereich bereits enthalten. Die Skripte vor Ausführung prüfen; das ZIP führt sie nicht automatisch aus.
 
 1. Bestehendes gemeinsames Auth-Projekt nutzen und vorgesehene Konten geschützt bereitstellen. Anonyme Anmeldung deaktiviert lassen.
 2. Platzhalter-Adressen in den SQL-Vorlagen erst im geschützten SQL Editor durch die freigegebenen Adressen ersetzen. Keine echten Kontakte öffentlich hochladen.
