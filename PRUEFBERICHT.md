@@ -208,3 +208,11 @@ Gemeinsame Listen stehen jetzt vor den privaten, auch im Archiv. Gruppierungs- u
 ### Vergleich mit weiteren Greving-Apps
 
 GrevingFit: SVG-Hintergrund mit rx=120, daher transparente Eckbereiche. GrevingEat: gleiches SVG-Prinzip; PNG-Dateien 180/192/512 mit transparenten Außenrandpixeln. Keine weißen Außenrandpixel in den geprüften GrevingEat-PNGs. Beide können durch Plattform-Hinterlegung/Maskierung ähnliche helle Säume zeigen; deren installierte Dock-Darstellung wurde nicht geprüft. Andere Projekte bei dieser Prüfung nicht verändert.
+
+
+## Version 47 - Artikel zwischen Listen verschieben - 02.01.2027
+
+- Einzeln über „Produkt bearbeiten“ und gesammelt über „Artikel verschieben“. Ein UPDATE mit Ausgangsliste und IDs; inzwischen anderswo verschobene Artikel bleiben unberührt. „Rückgängig“ verschiebt nur die tatsächlich verschobenen Artikel zurück.
+- Offline gemerkte Häkchen folgen einem inzwischen verschobenen Artikel auf seine neue Liste.
+- Neue Freigabe `grant update(list_id)` (supabase-move-items.sql, auch in Setup und Update). In einer isolierten PostgreSQL-16-Datenbank mit dem vollständigen Setup geprüft: Verschieben zwischen gemeinsamen Listen und in die eigene private Liste möglich, in fremde private Listen und aus ihnen nicht, fremde Konten ohne Wirkung, Ersteller bleibt erhalten.
+- Browserprüfung bei 384 × 832 mit nachgebildetem Server und Beispieldaten: einzeln, mehrere, Fehler, Rückgängig, Zurück-Geste, offline. Nicht mit echten Konten oder auf einem echten Handy geprüft. PDF-Anleitungen beschreiben das Verschieben noch nicht.
